@@ -519,9 +519,29 @@ figures are exact for the corpus.
 - **Single-hop accounting.** `translate` reports one hop. Chained
   translations merge reports hop by hop; nothing here composes fidelity
   across a chain except measuring end to end against the original.
-- **`truncated` is currently unused** by the four forms. It exists for
-  future forms with real limits; until one lands, its presence in the
-  taxonomy is a promise, not a measurement.
+- **`truncated` is rare** in the four forms: reserved-header collisions
+  in `text` (`X-Seq`/`X-Message-Id` among user headers), unknown JSON
+  keys and non-integer numeric fields in `intent`/`offer`. It exists
+  mainly for future forms with real limits.
+
+## 12.1 Pinned implementation details (reference implementation)
+
+- `text` response line is `HTTP/1.1 200 OK <path>` — the path rides
+  after the reason phrase so it survives without an extension header.
+  A bare external status line decodes with path `/`, reported
+  `defaulted`. Non-GET methods decode as `request`, kind `coerced`.
+- `binary` frame: magic `RS`, version byte `1`, then TLV fields
+  (1-byte tag, 4-byte big-endian length, value). Tags: 1 id, 2 kind,
+  3 path, 4 header (repeatable; name UTF-8, NUL, value UTF-8),
+  5 payload, 6 priority (1 byte), 7 seq (int64 BE), 8 deadline_ms
+  (int64 BE), 9 max_staleness_s (float64 BE), 10 min_change_pct
+  (float64 BE), 11 max_bytes (int64 BE), 12 quality_floor
+  (float64 BE). Optional fields omitted when `None`. Frame cap
+  64 MiB. Unknown/duplicate singleton tags raise `AdapterError`.
+- Defaults: intent freshness `max_staleness_s=60.0`,
+  `min_change_pct=1.0`; offer budget `max_bytes=65536`,
+  `quality_floor=0.5`. Missing id on decode becomes `"unknown"`,
+  reported `defaulted`.
 
 ## 13. References
 

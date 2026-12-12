@@ -1,0 +1,209 @@
+{
+  "benchmark": "rosetta-gateway",
+  "corpus_size": 12,
+  "adapters": [
+    "text",
+    "binary",
+    "intent",
+    "offer"
+  ],
+  "python_version": "3.12.3",
+  "wire_bytes": {
+    "text": {
+      "mean": 967.0833333333334,
+      "min": 57,
+      "max": 10354,
+      "total": 11605
+    },
+    "binary": {
+      "mean": 994.5833333333334,
+      "min": 63,
+      "max": 10374,
+      "total": 11935
+    },
+    "intent": {
+      "mean": 99.66666666666667,
+      "min": 91,
+      "max": 111,
+      "total": 1196
+    },
+    "offer": {
+      "mean": 100.16666666666667,
+      "min": 84,
+      "max": 120,
+      "total": 1202
+    }
+  },
+  "timing_us": {
+    "text": {
+      "encode_decode_median_us": 26.4243,
+      "batches": 15,
+      "inner_repeats": 20,
+      "corpus_size": 12
+    },
+    "binary": {
+      "encode_decode_median_us": 30.5078,
+      "batches": 15,
+      "inner_repeats": 20,
+      "corpus_size": 12
+    },
+    "intent": {
+      "encode_decode_median_us": 33.23122083333333,
+      "batches": 15,
+      "inner_repeats": 20,
+      "corpus_size": 12
+    },
+    "offer": {
+      "encode_decode_median_us": 133.500875,
+      "batches": 15,
+      "inner_repeats": 20,
+      "corpus_size": 12
+    }
+  },
+  "pairs": [
+    {
+      "src": "text",
+      "dst": "text",
+      "fidelity_mean": 0.8541666666666666,
+      "fidelity_min": 0.65,
+      "src_wire_bytes_mean": 967.0833333333334,
+      "dst_wire_bytes_mean": 967.0833333333334,
+      "loss_entries_mean": 12.0
+    },
+    {
+      "src": "text",
+      "dst": "binary",
+      "fidelity_mean": 0.8541666666666666,
+      "fidelity_min": 0.65,
+      "src_wire_bytes_mean": 967.0833333333334,
+      "dst_wire_bytes_mean": 972.6666666666666,
+      "loss_entries_mean": 6.0
+    },
+    {
+      "src": "text",
+      "dst": "intent",
+      "fidelity_mean": 0.4458333333333333,
+      "fidelity_min": 0.15,
+      "src_wire_bytes_mean": 967.0833333333334,
+      "dst_wire_bytes_mean": 99.58333333333333,
+      "loss_entries_mean": 16.75
+    },
+    {
+      "src": "text",
+      "dst": "offer",
+      "fidelity_mean": 0.44375000000000003,
+      "fidelity_min": 0.1875,
+      "src_wire_bytes_mean": 967.0833333333334,
+      "dst_wire_bytes_mean": 92.58333333333333,
+      "loss_entries_mean": 15.75
+    },
+    {
+      "src": "binary",
+      "dst": "text",
+      "fidelity_mean": 0.8541666666666666,
+      "fidelity_min": 0.65,
+      "src_wire_bytes_mean": 994.5833333333334,
+      "dst_wire_bytes_mean": 967.0833333333334,
+      "loss_entries_mean": 8.833333333333334
+    },
+    {
+      "src": "binary",
+      "dst": "binary",
+      "fidelity_mean": 1.0,
+      "fidelity_min": 1.0,
+      "src_wire_bytes_mean": 994.5833333333334,
+      "dst_wire_bytes_mean": 994.5833333333334,
+      "loss_entries_mean": 0.0
+    },
+    {
+      "src": "binary",
+      "dst": "intent",
+      "fidelity_mean": 0.5041666666666667,
+      "fidelity_min": 0.2,
+      "src_wire_bytes_mean": 994.5833333333334,
+      "dst_wire_bytes_mean": 99.66666666666667,
+      "loss_entries_mean": 10.916666666666666
+    },
+    {
+      "src": "binary",
+      "dst": "offer",
+      "fidelity_mean": 0.5166666666666666,
+      "fidelity_min": 0.32499999999999996,
+      "src_wire_bytes_mean": 994.5833333333334,
+      "dst_wire_bytes_mean": 100.16666666666667,
+      "loss_entries_mean": 9.583333333333334
+    },
+    {
+      "src": "intent",
+      "dst": "text",
+      "fidelity_mean": 0.5041666666666667,
+      "fidelity_min": 0.2,
+      "src_wire_bytes_mean": 99.66666666666667,
+      "dst_wire_bytes_mean": 65.25,
+      "loss_entries_mean": 15.666666666666666
+    },
+    {
+      "src": "intent",
+      "dst": "binary",
+      "fidelity_mean": 0.5041666666666667,
+      "fidelity_min": 0.2,
+      "src_wire_bytes_mean": 99.66666666666667,
+      "dst_wire_bytes_mean": 95.25,
+      "loss_entries_mean": 6.0
+    },
+    {
+      "src": "intent",
+      "dst": "intent",
+      "fidelity_mean": 0.5041666666666667,
+      "fidelity_min": 0.2,
+      "src_wire_bytes_mean": 99.66666666666667,
+      "dst_wire_bytes_mean": 99.66666666666667,
+      "loss_entries_mean": 12.0
+    },
+    {
+      "src": "intent",
+      "dst": "offer",
+      "fidelity_mean": 0.4770833333333333,
+      "fidelity_min": 0.23750000000000002,
+      "src_wire_bytes_mean": 99.66666666666667,
+      "dst_wire_bytes_mean": 92.58333333333333,
+      "loss_entries_mean": 16.0
+    },
+    {
+      "src": "offer",
+      "dst": "text",
+      "fidelity_mean": 0.5041666666666667,
+      "fidelity_min": 0.2,
+      "src_wire_bytes_mean": 100.16666666666667,
+      "dst_wire_bytes_mean": 65.25,
+      "loss_entries_mean": 15.083333333333334
+    },
+    {
+      "src": "offer",
+      "dst": "binary",
+      "fidelity_mean": 0.5166666666666666,
+      "fidelity_min": 0.32499999999999996,
+      "src_wire_bytes_mean": 100.16666666666667,
+      "dst_wire_bytes_mean": 100.66666666666667,
+      "loss_entries_mean": 5.0
+    },
+    {
+      "src": "offer",
+      "dst": "intent",
+      "fidelity_mean": 0.4791666666666667,
+      "fidelity_min": 0.2,
+      "src_wire_bytes_mean": 100.16666666666667,
+      "dst_wire_bytes_mean": 99.58333333333333,
+      "loss_entries_mean": 16.416666666666668
+    },
+    {
+      "src": "offer",
+      "dst": "offer",
+      "fidelity_mean": 0.5166666666666666,
+      "fidelity_min": 0.32499999999999996,
+      "src_wire_bytes_mean": 100.16666666666667,
+      "dst_wire_bytes_mean": 100.16666666666667,
+      "loss_entries_mean": 10.0
+    }
+  ]
+}
