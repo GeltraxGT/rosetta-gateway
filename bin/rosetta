@@ -1,0 +1,264 @@
+#!/usr/bin/env python3
+"""Rosetta Gateway CLI: demo | bench | translate.
+
+Exit codes: 0 success, 2 usage error, 1 runtime failure.
+translate reads wire bytes from stdin, writes translated bytes to stdout,
+and prints the loss report to stderr as JSON lines (one object per entry;
+{"lossless": true} when nothing was lost), so stdout stays byte-exact.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+ADAPTER_NAMES = ("text", "binary", "intent", "offer")
+
+
+def _load_core():
+    """Import the Slice A core, or raise RuntimeError with a clear message."""
+    try:
+        from rosetta.adapters import ADAPTERS, get_adapter
+        from rosetta.gateway import fidelity, round_trip, translate
+        from rosetta.model import Message
+    except Exception as exc:
+        raise RuntimeError(
+            "rosetta core adapters are unavailable "
+            f"({type(exc).__name__}: {exc})"
+        ) from exc
+    missing = [name for name in ADAPTER_NAMES if name not in ADAPTERS]
+    if missing:
+        raise RuntimeError(f"rosetta core adapters missing: {missing}")
+    return {
+        "ADAPTERS": ADAPTERS,
+        "get_adapter": get_adapter,
+        "fidelity": fidelity,
+        "round_trip": round_trip,
+        "translate": translate,
+        "Message": Message,
+    }
+
+
+def _loss_lines(report) -> list:
+    """Loss report as a list of JSON-serialisable dicts, one per entry."""
+    entries = getattr(report, "entries", None)
+    if entries is not None:
+        lines = []
+        for entry in entries:
+            if isinstance(entry, dict):
+                lines.append(
+                    {
+                        "field": entry.get("field"),
+                        "kind": entry.get("kind"),
+                        "detail": entry.get("detail", ""),
+                    }
+                )
+            else:
+                lines.append(
+                    {
+                        "field": getattr(entry, "field", None),
+                        "kind": getattr(entry, "kind", None),
+                        "detail": getattr(entry, "detail", ""),
+                    }
+                )
+        return lines
+    data = report.to_dict()
+    if isinstance(data, dict) and isinstance(data.get("entries"), list):
+        return [
+            {
+                "field": e.get("field"),
+                "kind": e.get("kind"),
+                "detail": e.get("detail", ""),
+            }
+            for e in data["entries"]
+        ]
+    return []
+
+
+def _print_loss(report, stream) -> None:
+    lines = _loss_lines(report)
+    if not lines:
+        print(json.dumps({"lossless": True}), file=stream)
+        return
+    for line in lines:
+        print(json.dumps(line), file=stream)
+
+
+def _describe_message(msg) -> str:
+    headers = ", ".join(f"{k}: {v}" for k, v in msg.headers) or "(none)"
+    return "\n".join(
+        [
+            f"  id={msg.id} kind={msg.kind} path={msg.path}",
+            f"  headers: {headers}",
+            f"  payload: {msg.payload!r}",
+            f"  priority={msg.priority} seq={msg.seq} "
+            f"deadline_ms={msg.deadline_ms}",
+            f"  freshness: max_staleness_s={msg.max_staleness_s} "
+            f"min_change_pct={msg.min_change_pct}",
+            f"  budget: max_bytes={msg.max_bytes} "
+            f"quality_floor={msg.quality_floor}",
+        ]
+    )
+
+
+def _preview(wire: bytes, limit: int = 220) -> str:
+    text = wire.decode("utf-8", errors="backslashreplace")
+    text = text.replace("\r", "\\r")
+    if len(text) > limit:
+        text = text[:limit] + f"... [{len(wire)} bytes total]"
+    return text
+
+
+def cmd_demo(_args) -> int:
+    core = _load_core()
+    Message = core["Message"]
+    get_adapter = core["get_adapter"]
+    translate = core["translate"]
+    fidelity = core["fidelity"]
+
+    msg = Message(
+        id="demo-1",
+        kind="request",
+        path="/sensors/temperature",
+        headers=(("Content-Type", "application/json"), ("X-Trace", "demo")),
+        payload=b'{"unit":"celsius"}',
+        priority=9,
+        seq=41,
+        deadline_ms=250,
+        max_staleness_s=30.0,
+        min_change_pct=2.5,
+        max_bytes=65536,
+        quality_floor=0.8,
+    )
+
+    print("Rosetta Gateway demo — one message, four protocol forms,")
+    print("and an honest account of what each translation loses.\n")
+    print("Canonical message (every field set):")
+    print(_describe_message(msg))
+
+    wires = {}
+    for name in ADAPTER_NAMES:
+        adapter = get_adapter(name)
+        wire, report = adapter.encode(msg)
+        wires[name] = wire
+        recovered, decode_report = adapter.decode(wire)
+        print(f"\n--- encode as {name} ({len(wire)} bytes) ---")
+        print(_preview(wire))
+        print(f"loss on encode+decode ({name} round trip):")
+        lines = _loss_lines(report) + _loss_lines(decode_report)
+        if not lines:
+            print("  (lossless)")
+        for line in lines:
+            print(f"  {line['kind']:<10} {line['field']}: {line['detail']}")
+        print(f"fidelity vs original: {fidelity(msg, recovered):.3f}")
+
+    print("\n--- worked translation: text -> intent ---")
+    print("A request in text form, translated to a pub/sub intent. The text")
+    print("form already dropped priority/deadline/budgets; the intent form")
+    print("additionally drops payload, headers and seq, coerces the kind to")
+    print("event, and defaults the freshness budget nobody specified.")
+    dst_wire, report = translate(wires["text"], "text", "intent")
+    recovered, decode_report = get_adapter("intent").decode(dst_wire)
+    print(f"\nintent wire ({len(dst_wire)} bytes):")
+    print(_preview(dst_wire))
+    print("loss report (JSON lines, as `translate` prints to stderr):")
+    lines = _loss_lines(report) + _loss_lines(decode_report)
+    if not lines:
+        print(json.dumps({"lossless": True}))
+    for line in lines:
+        print(json.dumps(line))
+    print("\nrecovered message:")
+    print(_describe_message(recovered))
+    print(f"\nfidelity vs original: {fidelity(msg, recovered):.3f}")
+    print("Nothing above was silent: every dropped, coerced or defaulted")
+    print("field is named. That accounting is the product.")
+    return 0
+
+
+def cmd_bench(args) -> int:
+    bench_dir = REPO_ROOT / "bench"
+    if str(bench_dir) not in sys.path:
+        sys.path.insert(0, str(bench_dir))
+    try:
+        import benchmark
+    except Exception as exc:
+        print(f"rosetta bench: error: cannot load bench/benchmark.py: {exc}",
+              file=sys.stderr)
+        return 1
+    bench_argv = []
+    if args.output:
+        bench_argv += ["--output", args.output]
+    return benchmark.main(bench_argv)
+
+
+def cmd_translate(args) -> int:
+    core = _load_core()
+    data = sys.stdin.buffer.read()
+    try:
+        wire, report = core["translate"](data, args.src, args.dst)
+    except Exception as exc:
+        print(f"rosetta translate: error: {exc}", file=sys.stderr)
+        return 1
+    sys.stdout.buffer.write(wire)
+    sys.stdout.buffer.flush()
+    _print_loss(report, sys.stderr)
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="rosetta",
+        description="Rosetta Gateway: translate between modelled protocol "
+        "forms with lossy-translation accounting.",
+    )
+    sub = parser.add_subparsers(dest="command", metavar="COMMAND")
+
+    sub.add_parser("demo", help="print a worked translation with losses")
+
+    bench = sub.add_parser(
+        "bench", help="run the benchmark and write bench/results.json"
+    )
+    bench.add_argument("--output", default=None,
+                       help="results path (default: bench/results.json)")
+
+    translate = sub.add_parser(
+        "translate",
+        help="translate wire bytes stdin -> stdout; loss JSON lines to stderr",
+    )
+    translate.add_argument("--from", dest="src", required=True,
+                           choices=ADAPTER_NAMES, metavar="SRC",
+                           help="source form: text|binary|intent|offer")
+    translate.add_argument("--to", dest="dst", required=True,
+                           choices=ADAPTER_NAMES, metavar="DST",
+                           help="destination form: text|binary|intent|offer")
+    return parser
+
+
+def main(argv=None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)  # argparse exits 2 on usage error
+    if not args.command:
+        parser.print_usage(sys.stderr)
+        return 2
+    handler = {
+        "demo": cmd_demo,
+        "bench": cmd_bench,
+        "translate": cmd_translate,
+    }[args.command]
+    try:
+        return handler(args)
+    except RuntimeError as exc:
+        print(f"rosetta {args.command}: error: {exc}", file=sys.stderr)
+        return 1
+    except BrokenPipeError:
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
