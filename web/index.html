@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rosetta Gateway — lossy-translation demo</title>
+<meta name="description" content="Translate one canonical message between text, binary, intent and offer forms and see exactly what is dropped, coerced or defaulted.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="loading" class="loading" role="status" aria-live="polite">
+  <span class="loading-mark" aria-hidden="true">R</span>
+  <p>Loading the Rosetta Gateway demo…</p>
+</div>
+
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="./" aria-label="Rosetta Gateway home">
+      <span class="brand-mark" aria-hidden="true">R⇄</span>
+      <span>Rosetta Gateway</span>
+    </a>
+    <nav aria-label="Page sections">
+      <a href="#demo">Demo</a>
+      <a href="#adapters">Adapters</a>
+      <a href="#benchmarks">Benchmarks</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero" aria-labelledby="page-title">
+    <p class="eyebrow">Canonical message · four protocol forms · loss accounting</p>
+    <h1 id="page-title">Translation is lossy.<br>Here, the loss is itemised.</h1>
+    <p class="lede">One message, four modelled protocol forms — <strong>text</strong>,
+    <strong>binary</strong>, <strong>intent</strong> and <strong>offer</strong>. Pick a message,
+    choose a source form and a target form, and watch which fields survive the trip,
+    which are dropped, coerced or defaulted, and what fidelity score remains.</p>
+    <p class="honest-label"><strong>Honest label:</strong> this page is an
+    <strong>in-browser simulation mirroring the adapter rules</strong> in
+    <code>CONTRACT.md</code>. It does not run the Python adapters; wire previews for
+    text, intent and offer follow the modelled formats, and the binary preview is a
+    schematic hex rendering, not captured frame bytes.</p>
+  </section>
+
+  <section id="demo" class="panel" aria-labelledby="demo-title">
+    <div class="panel-head">
+      <h2 id="demo-title">Translate a message</h2>
+      <p id="status" class="status" role="status" aria-live="polite">Ready. Choose a preset and two forms, then press Translate.</p>
+    </div>
+
+    <form id="controls" class="controls">
+      <div class="field field-wide">
+        <label for="preset">Preset message</label>
+        <select id="preset" name="preset">
+          <option value="request">Fully-populated request — every field set</option>
+          <option value="event">Event with freshness budget</option>
+          <option value="offer">Offer with negotiation budget</option>
+        </select>
+        <p class="hint" id="preset-hint"></p>
+      </div>
+      <div class="field">
+        <label for="source">Source form</label>
+        <select id="source" name="source">
+          <option value="text" selected>text — HTTP-like</option>
+          <option value="binary">binary — TLV frames</option>
+          <option value="intent">intent — pub/sub JSON</option>
+          <option value="offer">offer — negotiation JSON</option>
+        </select>
+      </div>
+      <div class="swap-wrap">
+        <button type="button" id="swap" class="btn btn-ghost" aria-label="Swap source and target forms">⇄<span>Swap</span></button>
+      </div>
+      <div class="field">
+        <label for="target">Target form</label>
+        <select id="target" name="target">
+          <option value="text">text — HTTP-like</option>
+          <option value="binary">binary — TLV frames</option>
+          <option value="intent" selected>intent — pub/sub JSON</option>
+          <option value="offer">offer — negotiation JSON</option>
+        </select>
+      </div>
+      <div class="field field-action">
+        <button type="submit" id="translate" class="btn btn-primary">Translate →</button>
+      </div>
+    </form>
+
+    <ol class="steps" id="steps" aria-label="Translation steps">
+      <li class="step" data-step="0">
+        <h3><span class="step-no" aria-hidden="true">1</span> Source wire form <span class="step-form" id="source-form-name"></span></h3>
+        <pre id="source-wire" tabindex="0" aria-label="Source wire form preview"></pre>
+      </li>
+      <li class="step" data-step="1">
+        <h3><span class="step-no" aria-hidden="true">2</span> Decoded, then re-encoded <span class="step-form" id="target-form-name"></span></h3>
+        <pre id="target-wire" tabindex="0" aria-label="Target wire form preview"></pre>
+      </li>
+      <li class="step" data-step="2">
+        <h3><span class="step-no" aria-hidden="true">3</span> Field-by-field accounting</h3>
+        <div class="table-scroll">
+          <table id="field-table">
+            <caption>Every canonical field, its value before and after translation, and a word status: carried, dropped, coerced or defaulted.</caption>
+            <thead>
+              <tr><th scope="col">Field</th><th scope="col">Original</th><th scope="col">After source</th><th scope="col">After target</th><th scope="col">Status</th></tr>
+            </thead>
+            <tbody id="field-rows"></tbody>
+          </table>
+        </div>
+        <ul class="loss-list" id="loss-list" aria-label="Loss report entries"></ul>
+        <p class="lossless-note" id="lossless-note" hidden>Lossless: no field was dropped, coerced or defaulted on this route.</p>
+      </li>
+      <li class="step" data-step="3">
+        <h3><span class="step-no" aria-hidden="true">4</span> Fidelity score</h3>
+        <div class="fidelity">
+          <div class="fidelity-score">
+            <span id="fidelity-value">—</span>
+            <span class="fidelity-of">of 1.000</span>
+            <p id="fidelity-words"></p>
+          </div>
+          <div class="fidelity-breakdown" id="fidelity-breakdown" aria-label="Fidelity breakdown by field weight"></div>
+        </div>
+        <p class="hint">Weights from the contract: payload 0.30, path 0.15, kind 0.10,
+        headers 0.15, priority 0.05, seq 0.05, deadline 0.05, freshness pair 0.075,
+        budget pair 0.075. The message id is excluded — identity is always carried.
+        Weights are a choice, not a law.</p>
+      </li>
+    </ol>
+  </section>
+
+  <section id="adapters" aria-labelledby="adapters-title">
+    <h2 id="adapters-title">What each form can carry</h2>
+    <div class="adapter-grid">
+      <article class="adapter-card">
+        <h3><code>text</code> <span>HTTP-like</span></h3>
+        <p><strong>Carries:</strong> id, path, headers, payload, seq. Request and response kinds map to a method / status line.</p>
+        <p><strong>Drops:</strong> priority, deadline, freshness and budget fields. Event and offer kinds are <em>coerced</em> to request form. No extension headers beyond id/seq — that is the point.</p>
+      </article>
+      <article class="adapter-card">
+        <h3><code>binary</code> <span>TLV frames</span></h3>
+        <p><strong>Carries:</strong> everything, losslessly — magic <code>RS</code>, version, length-prefixed fields.</p>
+        <p><strong>Drops:</strong> nothing. Corrupt or truncated frames raise an error instead of guessing.</p>
+      </article>
+      <article class="adapter-card">
+        <h3><code>intent</code> <span>pub/sub JSON</span></h3>
+        <p><strong>Carries:</strong> id, topic (= path), priority, and the freshness pair (<code>max_staleness_s</code>, <code>min_change_pct</code>). Kind is forced to <code>event</code>.</p>
+        <p><strong>Drops:</strong> payload, headers, seq, deadline and budget. Unset freshness is <em>defaulted</em>, and reported.</p>
+      </article>
+      <article class="adapter-card">
+        <h3><code>offer</code> <span>negotiation JSON</span></h3>
+        <p><strong>Carries:</strong> id, path, priority, deadline, and the budget pair (<code>max_bytes</code>, <code>quality_floor</code>). Kind is forced to <code>offer</code>.</p>
+        <p><strong>Drops:</strong> payload, headers, seq and freshness. Unset budget is <em>defaulted</em>, and reported.</p>
+      </article>
+    </div>
+  </section>
+
+  <section id="benchmarks" class="panel" aria-labelledby="benchmarks-title">
+    <div class="panel-head">
+      <h2 id="benchmarks-title">Benchmarks</h2>
+      <p class="status" id="bench-status" role="status" aria-live="polite">Loading benchmark results…</p>
+    </div>
+    <p>Round-trip fidelity, wire size and encode+decode time for every ordered
+    adapter pair, from <code>bench/results.json</code> (deterministic corpus, real
+    Slice A core). If that file cannot be loaded, a clearly marked fallback
+    placeholder is shown instead of invented numbers.</p>
+    <div class="table-scroll">
+      <table id="bench-table">
+        <caption>Benchmark results per ordered adapter pair.</caption>
+        <thead>
+          <tr><th scope="col">Route</th><th scope="col">Fidelity mean</th><th scope="col">Fidelity min</th><th scope="col">Wire bytes</th><th scope="col">Encode+decode (µs, median)</th></tr>
+        </thead>
+        <tbody id="bench-rows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="limits" aria-labelledby="limits-title">
+    <h2 id="limits-title">Honest limits</h2>
+    <ul>
+      <li>These are <strong>modelled</strong> protocols, implemented fresh in this repo — not wire-compatible HTTP, MQTT or any real negotiation protocol.</li>
+      <li>Semantic loss is bounded by the field model: if a meaning is not a canonical field, this accounting cannot see it.</li>
+      <li>Fidelity weights are a stated choice, not a law of nature; a dropped payload and a dropped priority are not equally important in every system.</li>
+      <li>Simulation defaults for unset freshness/budget in this page are labelled as such where they appear.</li>
+    </ul>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap footer-inner">
+    <p>Rosetta Gateway · MIT · modelled protocols, measured loss.</p>
+    <p><a href="https://github.com/GeltraxGT/rosetta-gateway">Source on GitHub</a></p>
+  </div>
+</footer>
+
+<noscript><p class="noscript">This demo needs JavaScript for the in-browser simulation. The adapter rules it mirrors are in CONTRACT.md in the repository.</p></noscript>
+<script src="rosetta.js"></script>
+</body>
+</html>
